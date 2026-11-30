@@ -100,7 +100,7 @@
       '<div class="note" style="margin-bottom:12px">' + b.balises.length + ' balises · ' + b.cartes.length + ' cartes · ' + b.parcours.length + ' parcours. Attention : la précision d\'un GPS de smartphone est souvent de 3 à 15 m ; une tolérance de 5 m peut refuser des balises correctement trouvées.</div>' +
       '<div class="col2 stack">' +
       '<div><button class="btn block" id="xE">📤 Base chiffrée pour les élèves (.xlsx)</button><div class="note" style="margin-top:6px">À déposer sur l\'ENT : illisible hors de l\'appli élève (codes et positions protégés).</div></div>' +
-      '<div><button class="btn block" id="xA" style="background:linear-gradient(135deg,#1e6bff,#00b7ff);color:#fff;box-shadow:0 5px 20px rgba(30,107,255,.45)">🗄️ Sauvegarde complète (.xlsx)</button><div class="note" style="margin-top:6px">Fichier lisible (balises, codes, cartes, parcours), non chiffré : à conserver, à rouvrir ici ou à transmettre à Mes Apps EPS.</div></div></div>' +
+      '<div><button class="btn block" id="xA" style="background:linear-gradient(135deg,#1e6bff,#00b7ff);color:#fff;box-shadow:0 5px 20px rgba(30,107,255,.45)">🗄️ Sauvegarde complète (.xlsx)</button><div class="note" style="margin-top:6px">Fichier lisible (balises, codes, cartes, parcours), non chiffré : à conserver, à rouvrir ici ou à transmettre à MesAppsEPS Prof.</div></div></div>' +
       '<div class="row nogrow" style="margin-top:16px"><label class="btn sm" for="xF" style="background:linear-gradient(135deg,#ffd600,#ffb300);color:#1a1300">📂 Restaurer une sauvegarde complète</label><input type="file" id="xF" accept=".xlsx" hidden></div>' +
       '<div class="err" id="xErr"></div></div>' +
       '<div class="card" style="border-color:var(--ko);box-shadow:0 8px 32px rgba(255,93,93,.18)"><h3 style="color:var(--ko)">⚠ Zone sensible</h3>' +
@@ -155,8 +155,8 @@
       '<div class="bar"><label class="btn sm" for="cF">📂 Importer des fichiers (.xlsx)</label><input type="file" id="cF" accept=".xlsx" multiple hidden>' +
       '<select id="cCl" class="grow"><option value="">Toutes les classes</option>' + classes.map(c => '<option' + (fc.classe === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
       '<button class="btn sec sm" id="cS"' + (A.runs.length ? '' : ' disabled') + '>📑 Synthèse (.xlsx)</button><button class="btn dng sm" id="cZ"' + (A.runs.length ? '' : ' disabled') + '>Vider</button></div>' +
-      '<div class="info"><b>Mes Apps EPS</b> : une feuille « orienrun » avec une ligne par élève (équipe = une ligne par membre), au même format que les autres applications du portail (Nom, Prénom, Né(e) le, Classe, Date…). Les dates de naissance sont reprises de la feuille « Élèves » de ton fichier.' +
-      '<div class="bar" style="margin:8px 0 0"><button class="btn sm" id="cM"' + (runs.length ? '' : ' disabled') + '>📤 Créer un fichier Mes Apps EPS</button><label class="btn sm" for="cMF" style="background:linear-gradient(135deg,#1e6bff,#00b7ff);color:#fff">🔀 Intégrer dans mon fichier Mes Apps EPS…</label><input type="file" id="cMF" accept=".xlsx" hidden>' +
+      '<div class="info"><b>MesAppsEPS Prof</b> : une feuille « orienrun » avec une ligne par élève (équipe = une ligne par membre), au même format que les autres applications du portail (Nom, Prénom, Né(e) le, Classe, Date…). Les dates de naissance sont reprises de la feuille « Élèves » de ton fichier.' +
+      '<div class="bar" style="margin:8px 0 0"><button class="btn sm" id="cM"' + (runs.length ? '' : ' disabled') + '>📤 Créer un fichier MesAppsEPS Prof</button><label class="btn sm" for="cMF" style="background:linear-gradient(135deg,#1e6bff,#00b7ff);color:#fff">🔀 Intégrer dans mon fichier MesAppsEPS Prof…</label><input type="file" id="cMF" accept=".xlsx" hidden>' +
       '<label style="display:flex;gap:6px;align-items:center;font-size:.8rem"><input type="checkbox" id="cMD" style="width:auto"> avec le détail balise par balise (feuille « orienrun_detail »)</label></div></div>' +
       '<div class="err" id="cE"></div>' +
       (runs.length ? '<div class="tw"><table><tr><th>Élève / groupe</th><th>Classe</th><th>Parcours</th><th>Réussite</th><th>Temps</th><th>Moy./balise</th><th>Erreurs</th></tr>' +
@@ -187,7 +187,7 @@
   });
 
 
-  /* ---------- Format Mes Apps EPS : feuille « Élèves » + une feuille par appli (nom = clé de l'appli), une ligne par élève,
+  /* ---------- Format MesAppsEPS Prof : feuille « Élèves » + une feuille par appli (nom = clé de l'appli), une ligne par élève,
      colonnes Nom / Prénom / Né(e) le / Classe / Date (AAAA-MM-JJ) puis les champs de l'appli ; feuille masquée _meta (Feuille, Application, Mode) ---------- */
   const APP = 'orienrun', APP_DET = 'orienrun_detail';
   const MA_HEAD = ['Nom', 'Prénom', 'Né(e) le', 'Classe', 'Date', 'Présent', 'Groupe', 'Parcours', 'Carte', 'Balises validées', 'Total balises', 'Taux de réussite (%)', 'Heure départ', 'Heure arrivée', 'Temps total (s)', 'Temps moyen balise (s)', 'Erreurs de code', 'Erreurs de position', 'Non pointées', 'Distance parcourue (m)', 'Distance théorique (m)'];
