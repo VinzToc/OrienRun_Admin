@@ -238,6 +238,7 @@
 
   /* ---------- Envoi vers SuiviProf : une séance = toutes les courses d'une date (et d'une classe) ; colonne « 📲 Bilan d'application »
      Par élève : parcours, carte, balises trouvées, temps moyen par balise, temps total (équipe = chaque membre) ---------- */
+  if (window.SPSend) SPSend.auto(() => { A.cur = 'courses'; A.render(); versSuiviProf(); }, 1500);
   function versSuiviProf() {
     if (!window.SPSend) return toast('Module d\'envoi introuvable');
     const G = new Map();
