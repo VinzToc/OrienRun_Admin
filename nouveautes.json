@@ -1,5 +1,12 @@
 [
   {
+    "v": "2.12",
+    "date": "2026-12-07",
+    "items": [
+      "Nouveau bouton « 📤 Envoyer vers SuiviProf » (onglet 6 · Résultats élèves) : toutes les courses d'une date et d'une classe forment une séance. Une colonne « Bilan d'application » est créée dans le carnet SuiviProf avec, pour chaque élève (équipe : chaque membre) : parcours, carte, balises trouvées, temps moyen par balise et temps total (détail course par course en touchant la case). Les élèves sont reconnus grâce à la base MesAppsEPS Prof de l'appareil."
+    ]
+  },
+  {
     "v": "2.11",
     "date": "2026-12-06",
     "items": [

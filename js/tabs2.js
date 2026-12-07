@@ -154,6 +154,7 @@
     v.innerHTML = '<div class="card"><h3>Résultats des élèves – fichiers de course (' + A.runs.length + ')</h3>' +
       '<div class="bar"><label class="btn sm" for="cF">📂 Importer des fichiers (.xlsx)</label><input type="file" id="cF" accept=".xlsx" multiple hidden>' +
       '<select id="cCl" class="grow"><option value="">Toutes les classes</option>' + classes.map(c => '<option' + (fc.classe === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<button class="btn sm" id="cSP"' + (A.runs.length ? '' : ' disabled') + ' style="background:#0f7b6c;color:#fff">📤 Envoyer vers SuiviProf</button>' +
       '<button class="btn sec sm" id="cS"' + (A.runs.length ? '' : ' disabled') + '>📑 Synthèse (.xlsx)</button><button class="btn dng sm" id="cZ"' + (A.runs.length ? '' : ' disabled') + '>Vider</button></div>' +
       '<div class="info"><b>MesAppsEPS Prof</b> : une feuille « orienrun » avec une ligne par élève (équipe = une ligne par membre), au même format que les autres applications du portail (Nom, Prénom, Né(e) le, Classe, Date…). Les dates de naissance sont reprises de la feuille « Élèves » de ton fichier.' +
       '<div class="bar" style="margin:8px 0 0"><button class="btn sm" id="cM"' + (runs.length ? '' : ' disabled') + '>📤 Créer un fichier MesAppsEPS Prof</button><label class="btn sm" for="cMF" style="background:linear-gradient(135deg,#1e6bff,#00b7ff);color:#fff">🔀 Intégrer dans mon fichier MesAppsEPS Prof…</label><input type="file" id="cMF" accept=".xlsx" hidden>' +
@@ -175,6 +176,7 @@
     };
     $('cZ').onclick = async () => { if (confirm('Supprimer les ' + A.runs.length + ' courses importées (de cet appareil uniquement) ?')) { A.runs = []; await A.saveRuns(); A.render(); } };
     $('cS').onclick = () => synthese(runs);
+    $('cSP').onclick = () => versSuiviProf();
     $('cM').onclick = () => { try { const wb = XLSX.utils.book_new(); mesAppsAdd(wb, runs, $('cMD').checked); A.dlXlsx(wb, 'Mes_Apps_EPS_OrienRun_' + new Date().toISOString().slice(0, 10) + '.xlsx'); } catch (e) { $('cE').textContent = e.message; } };
     $('cMF').onchange = async e => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -232,6 +234,29 @@
     put('_meta', meta);
     wb.Workbook = wb.Workbook || {}; wb.Workbook.Sheets = wb.SheetNames.map((n, i) => Object.assign({}, (wb.Workbook.Sheets || [])[i] || {}, n === '_meta' ? { Hidden: 1 } : {}));
     return { lignes: lignes.length, nouveaux };
+  }
+
+  /* ---------- Envoi vers SuiviProf : une séance = toutes les courses d'une date (et d'une classe) ; colonne « 📲 Bilan d'application »
+     Par élève : parcours, carte, balises trouvées, temps moyen par balise, temps total (équipe = chaque membre) ---------- */
+  function versSuiviProf() {
+    if (!window.SPSend) return toast('Module d\'envoi introuvable');
+    const G = new Map();
+    A.runs.forEach(r => { const k = r.date + '|' + (r.eleve.classe || ''); if (!G.has(k)) G.set(k, { k, date: r.date, classe: r.eleve.classe || '', L: [] }); G.get(k).L.push(r); });
+    const list = [...G.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    SPSend.pick({ titre: '📤 Envoyer vers SuiviProf', list: list.map(g => ({ lab: SPSend.frD(g.date) + ' · ' + (g.classe || 'classe ?') + ' · ' + g.L.length + ' course(s)',
+      sub: 'Parcours : ' + [...new Set(g.L.map(r => r.parcours.code))].join(', '), go: () => envoyerSP(g) })) });
+  }
+  function envoyerSP(g) {
+    const per = new Map();
+    g.L.forEach(r => { const s = O.statsRun(r), t = Math.round((r.arriveeTs - r.departTs) / 1000);
+      members(r).forEach(m => { const k = nrm(m.nom) + '|' + nrm(m.prenom); let o = per.get(k);
+        if (!o) { o = { m, P: [], C: [], v: 0, n: 0, t: 0, tb: 0, d: [] }; per.set(k, o); }
+        o.P.push(r.parcours.code); if (r.parcours.carteNom) o.C.push(r.parcours.carteNom); o.v += s.valides; o.n += s.total; o.t += t; o.tb += s.valides ? s.tempsMoyen * s.valides : 0;
+        o.d.push(r.parcours.code + ' : ' + s.valides + '/' + s.total + ' balises · ' + O.fmtDur(t) + (s.errCode + s.errPos ? ' · ' + (s.errCode + s.errPos) + ' erreur(s)' : '') + (s.nonPointees ? ' · ' + s.nonPointees + ' non pointée(s)' : '') + (r.groupe ? ' · groupe ' + r.groupe : '') + ((r.partenaires || []).length ? ' · avec ' + r.partenaires.map(p => p.prenom + ' ' + p.nom).join(', ') : '')); }); });
+    const rows = [...per.values()].map(o => ({ e: { nom: o.m.nom, prenom: o.m.prenom, classe: o.m.classe }, v: { it: [
+      ['Parcours', [...new Set(o.P)].join(' + ')], ['Carte', [...new Set(o.C)].join(', ') || '–'], ['Balises', o.v + '/' + o.n, o.n ? (o.v === o.n ? 'ok' : 'ko') : ''],
+      ['Moy./balise', o.v ? O.fmtDur(Math.round(o.tb / o.v)) : '–'], ['Temps total', O.fmtDur(o.t)]], x: o.d.join('\n') } }));
+    SPSend.open({ app: 'orienrun', appn: 'OrienRun', ic: '🧭', date: g.date, key: g.k, nom: 'Course d\'orientation · ' + SPSend.frD(g.date).slice(0, 5), show: 5, rows, done: m => toast(m, 5000) });
   }
 
   function synthese(runs) {
