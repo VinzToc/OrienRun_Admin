@@ -1,5 +1,12 @@
 [
   {
+    "v": "2.15",
+    "date": "2026-12-11",
+    "items": [
+      "Sauvegarde automatique partagée (eps-core.js 2.8) : si le dossier de sauvegarde est déjà choisi dans MesAppsEPS Prof, l'appli y enregistre la sauvegarde complète dès l'ouverture, sans clic. Un petit bandeau « Reprendre » s'affiche si le navigateur demande de réautoriser le dossier."
+    ]
+  },
+  {
     "v": "2.14",
     "date": "2026-12-10",
     "items": [
