@@ -7,13 +7,22 @@
    Le bouton d'import propose : 1) la liste déjà présente sur l'appareil (portail ouvert dans le même navigateur),
    2) le fichier compilé MesAppsEPS (.xlsx) exporté par le portail, 3) l'ouverture du portail pour importer la liste Pronote.
    Les anciens boutons « Retour au portail » de l'appli, placés dans son en-tête, sont masqués pour éviter les doublons.
+   Sauvegarde automatique (applis prof, ordinateur Chrome / Edge) : pastille « 💾 Sauvegardé à HH:MM » dans le bandeau.
+     Même fichier et même dossier que le portail MesAppsEPS Prof (Mes_Apps_EPS_sauvegarde_auto.json + une copie par jour, 7 jours) :
+     élèves + données de toutes les applis du domaine. Écrit au plus toutes les 30 s si quelque chose a changé, et à la fermeture.
+     L'heure affichée est celle de la dernière sauvegarde complète, quelle que soit l'appli (ou le portail) qui l'a faite.
+     data-sauvegarde="non" : pas de pastille. Avec data-boutons="page", la pastille va dans [data-eps-sauvegarde] (sinon en bas à gauche).
    Shadow DOM : le style de l'appli n'est pas affecté. Masqué à l'impression et dans les iframes. */
 var EPS_BARRE_SC=document.currentScript;
 (function(){
 var sc=EPS_BARRE_SC;
 if(window.top!==window||document.getElementById('eps-barre'))return;
 var both=(sc&&sc.dataset.pdc)==='both',eleve=(sc&&sc.dataset.pdc)==='eleve',BASE=eleve?'https://vinztoc.github.io/MesAppsEPS_Eleve/':'https://vinztoc.github.io/MesAppsEPS_Prof/',
-    NOM=eleve?'MesAppsEPS Élève':'MesAppsEPS Prof',retour=!(sc&&sc.dataset.retour==='non'),imp=!eleve&&!(sc&&sc.dataset.import==='non');
+    NOM=eleve?'MesAppsEPS Élève':'MesAppsEPS Prof',retour=!(sc&&sc.dataset.retour==='non'),imp=!eleve&&!(sc&&sc.dataset.import==='non'),qrp=imp,qre=eleve&&!both;
+var DIR=((sc&&sc.src)||'').replace(/[^\/]*$/,'');
+var SV={on:!eleve&&!(sc&&sc.dataset.sauvegarde==='non')&&(location.origin==='https://vinztoc.github.io'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)),
+    dispo:!!window.showDirectoryPicker,dir:null,ok:false,err:'',cours:false,nb:null,btn:null,pret:false,charge:null,
+    exc:/^(EPS_NV_|EPS_VERSION_VUE|EPS_ELEVES_VERSION_VUE|EPS_DERNIERE_SAUVEGARDE|EPS_BK_FP)|derniere_sauvegarde/i};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var CIBLES=['https://vinztoc.github.io/MesAppsEPS_Prof/','https://vinztoc.github.io/MesAppsEPS_Eleve/','https://vinztoc.github.io/Mes_Apps_EPS/','https://vinztoc.github.io/Applis_EPS_Eleves/'];
 var ENTETE='header,.top,.topbar,.hdr,.head,.app-header,nav,.brand';
@@ -49,12 +58,16 @@ function init(){
    '.t{display:flex;align-items:center;gap:8px;padding:8px 14px;min-height:36px;border-radius:999px;border:1px solid '+c.bd+';background:rgba(255,255,255,.1);color:'+c.txt+';text-decoration:none;font:inherit;cursor:pointer;box-sizing:border-box}'+
    '.t:hover,.t:focus-visible{background:rgba(255,255,255,.22);outline:2px solid '+c.acc+';outline-offset:1px}'+
    '.t.i{background:'+c.acc+';color:#04122b;border-color:transparent}')+
+  '.t.sv{font-variant-numeric:tabular-nums}.t.sv.ko{border-color:#f59e0b;background:rgba(245,158,11,.18)}'+
   '[hidden]{display:none!important}.sp{flex:1}';
  root.innerHTML='<style>'+css+'</style><div class="b">'+
   (retour?'<a class="t" href="'+BASE+'" title="Retour à '+NOM+'" aria-label="Retour à '+NOM+'">← <span class="rl">'+NOM+'</span></a>':'')+
   (retour&&both?'<a class="t" href="https://vinztoc.github.io/MesAppsEPS_Eleve/" title="Retour à MesAppsEPS Élève" aria-label="Retour à MesAppsEPS Élève">← <span class="rl">MesAppsEPS Élève</span></a>':'')+
   (dans?'':'<span class="sp"></span>')+
+  (SV.on?'<button type="button" class="t sv" id="sv" hidden></button>':'')+
   (imp?'<button type="button" class="t i" id="bi" title="Récupérer la liste des élèves depuis '+NOM+'">👥 <span class="l">Import des élèves depuis MesAppsEPS</span><span class="s" hidden>Élèves</span></button>':'')+
+  (qrp?'<button type="button" class="t" id="bq" title="Scanner le QR code d’un élève (ses données sont rangées dans MesAppsEPS)">📷 <span class="l">QR élève</span><span class="s" hidden>QR</span></button>':'')+
+  (qre?'<button type="button" class="t" id="be" hidden title="Afficher un QR code que le professeur scanne pour récupérer mes données">📱 <span class="l">QR pour mon prof</span><span class="s" hidden>QR</span></button>':'')+
   '</div>';
  /* fenêtre d'import : à part, accrochée au <body> (un en-tête avec filtre ou transform casserait un affichage plein écran) */
  var mh=null,mr=null;
@@ -75,6 +88,8 @@ function init(){
    '<a class="k alt" href="'+BASE+'" target="_blank" rel="noopener">Ouvrir '+NOM+' (importer la liste Pronote) ↗</a>'+
    '<div class="r" id="r" role="status"></div><button type="button" class="alt" id="x">Fermer</button></div></div>';
   document.body.appendChild(mh)}
+ /* data-boutons="page" : l'appli affiche ses propres boutons ; on branche seulement la fenêtre d'import sur [data-eps-import] */
+ if(sc&&sc.dataset.boutons==='page'){var pb=document.querySelector('[data-eps-import]');if(pb&&imp)bindImport(mr,pb);var qb=document.querySelector('[data-eps-qr]');if(qb&&qrp)qb.onclick=lancerScan;if(SV.on)svPage(c);return}
  function poser(){
   if(host.isConnected)return;
   var e=dans?emplacement(host):null;
@@ -86,14 +101,44 @@ function init(){
  try{new MutationObserver(function(){if(!host.isConnected)poser()}).observe(document.body,{childList:true,subtree:true})}catch(x){}
  /* petit écran : libellés courts */
  function lab(){var petit=window.innerWidth<=520;
-  var l=root.querySelector('.l'),s=root.querySelector('.s');if(l&&s){l.style.display=petit?'none':'';s.hidden=!petit}
+  root.querySelectorAll('.l').forEach(function(l){var s=l.nextElementSibling;if(s){l.style.display=petit?'none':'';s.hidden=!petit}})
   root.querySelectorAll('.rl').forEach(function(x){x.style.display=petit&&dans?'none':''})}
  function teinte(){if(!dans||!host.isConnected)return;var h=host.parentNode&&host.parentNode.closest&&(host.parentNode.closest(ENTETE)||host.parentNode),t=h&&h.querySelector('h1,h2,.brand,.logo');if(!t)return;var c=getComputedStyle(t).color,m=c.match(/[\d.]+/g);if(m&&(m.length<4||+m[3]>0.9)){host.style.color=c}}
  teinte();setTimeout(teinte,600);
  lab();window.addEventListener('resize',lab);
  if(imp)bindImport(mr,root.querySelector('#bi'));
+ bindQR(root);
+ if(SV.on)svBrancher(root.querySelector('#sv'));
  masquerAnciens(host);
 }
+
+/* ───── QR code des données de l'élève (élève → professeur), identique dans toutes les applis ───── */
+function chargeQRX(){return window.QRX?Promise.resolve(window.QRX):new Promise(function(ok,ko){var x=document.createElement('script');x.src=DIR+'biblio-qr.js';x.onload=function(){window.QRX?ok(window.QRX):ko(new Error('Module QR indisponible'))};x.onerror=function(){ko(new Error('Module QR indisponible hors connexion : rouvrez l’appli une fois en ligne.'))};document.head.appendChild(x)})}
+var SANS=function(t){return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')};
+async function paquetEleve(){if(!window.ELEVE||!window.EPS)return null;var e=await ELEVE.courant();if(!e)return null;
+ var r=(await EPS.all()).find(function(x){return x.id===e.id})||{},x={},n=0;
+ for(var a in (r.ext||{})){var d=r.ext[a];if(!d||typeof d!=='object')continue;var l=Array.isArray(d.lignes)?d.lignes.length:Object.keys(d).length;if(!l)continue;x[a]=d;n+=l}
+ return n?{k:'ER',v:1,e:[e.nom,e.prenom,e.classe||''],x:x,n:n}:null}
+async function integrerEleve(o){
+ if(!o||o.k!=='ER'||!Array.isArray(o.e)||!o.x||typeof o.x!=='object')return'❌ Ce QR code ne vient pas de MesAppsEPS Élève.';
+ var nom=String(o.e[0]||'').trim(),pre=String(o.e[1]||'').trim(),cl=String(o.e[2]||'').trim();if(!nom||!pre)return'❌ QR sans nom d’élève.';
+ var all=await EPS.all(),c=all.filter(function(x){return SANS(x.nom)===SANS(nom)&&SANS(x.prenom)===SANS(pre)}),el=c.find(function(x){return SANS(x.classe)===SANS(cl)})||c[0],neuf=false;
+ if(!el){el=await EPS.putEleve({nom:nom,prenom:pre,classe:cl});neuf=true}
+ var apps=[],nb=0;
+ for(var a in o.x){if(!/^[\w.-]{1,60}$/.test(a)||a==='__proto__')continue;var d=o.x[a];if(!d||typeof d!=='object')continue;
+  if(Array.isArray(d.lignes)){var k=0;for(var i=0;i<d.lignes.length&&i<2000;i++){var l=d.lignes[i];if(l&&typeof l==='object'&&!Array.isArray(l)){await EPS.addLigne(a,el.id,l);k++}}if(k){apps.push(a);nb+=k}}
+  else{await EPS.setExt(a,el.id,d);apps.push(a);nb++}}
+ return'✅ '+nom.toUpperCase()+' '+pre+(cl?' ('+cl+')':'')+' : '+nb+' donnée'+(nb>1?'s':'')+' enregistrée'+(nb>1?'s':'')+' · '+apps.length+' appli'+(apps.length>1?'s':'')+(neuf?' · élève ajouté à la base':'')}
+function lancerScan(){chargeQRX().then(function(Q){var n=0;
+  Q.scanner('Scanner le QR code d’un élève',async function(o){var m=await integrerEleve(o);if(/^✅/.test(m))n++;return m},{continu:true,onClose:function(){if(n&&confirm(n+' élève'+(n>1?'s':'')+' mis à jour. Recharger l’application pour afficher les nouvelles données ?'))location.reload()}})}).catch(function(e){alert(e.message||e)})}
+function montrerMonQR(){Promise.all([chargeQRX(),paquetEleve()]).then(function(v){var Q=v[0],p=v[1];if(!p)return alert('Aucune donnée à envoyer pour l’instant.');
+   Q.afficher(p,{titre:'Mon QR code pour le professeur',sous:esc(p.e[1]+' '+p.e[0].toUpperCase())+(p.e[2]?' · '+esc(p.e[2]):'')+' · '+p.n+' donnée'+(p.n>1?'s':''),aide:'Le professeur le scanne avec le bouton « QR élève » de ses applications MesAppsEPS.'})}).catch(function(e){alert(e.message||e)})}
+window.EPS_QR={scanner:lancerScan,afficherMonQR:montrerMonQR,paquet:paquetEleve};
+function bindQR(root){
+ var bq=root.querySelector('#bq'),be=root.querySelector('#be');
+ if(bq)bq.onclick=lancerScan;
+ if(be){var maj=async function(){try{be.hidden=!(await paquetEleve())}catch(e){be.hidden=true}};
+  maj();setInterval(maj,4000);document.addEventListener('eleve-change',maj);be.onclick=montrerMonQR}}
 /* Masque les anciens liens « Retour au portail » de l'en-tête de l'appli (doublons) */
 function masquerAnciens(host){
  var cibles=CIBLES;
@@ -132,5 +177,62 @@ function bindImport(root,btn){
    try{window.dispatchEvent(new CustomEvent('eps-eleves-maj'))}catch(x){}setTimeout(function(){location.reload()},900)
   }catch(er){msg('❌ '+(er&&er.message||er),'ko')}};
 }
+/* ───── Sauvegarde automatique dans le dossier de MesAppsEPS (applis prof) ─────
+   Identique à la sauvegarde automatique du portail : même dossier (base « MesAppsEPS_cfg », clé « dossier »),
+   même fichier, mêmes repères (EPS_DERNIERE_SAUVEGARDE, EPS_BK_FP) : portail et applis ne font jamais deux fois la même écriture. */
+function svCfg(m,f){return new Promise(function(ok,ko){var r=indexedDB.open('MesAppsEPS_cfg',1);r.onupgradeneeded=function(){r.result.createObjectStore('k')};r.onerror=function(){ko(r.error)};
+ r.onsuccess=function(){try{var tx=r.result.transaction('k',m),q=f(tx.objectStore('k'));tx.oncomplete=function(){ok(q&&q.result)};tx.onerror=function(){ko(tx.error)}}catch(e){ko(e)}}})}
+function svLs(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function svCles(){var k=[];try{for(var i=0;i<localStorage.length;i++){var n=localStorage.key(i);if(n&&!SV.exc.test(n))k.push(n)}}catch(e){}return k}
+/* eps-core.js : celui de l'appli, sinon celui du portail (même domaine) */
+function svEPS(){if(window.EPS)return Promise.resolve(window.EPS);if(SV.charge)return SV.charge;
+ SV.charge=new Promise(function(ok){var s=document.createElement('script');s.src='https://vinztoc.github.io/MesAppsEPS_Prof/eps-core.js';s.onload=function(){ok(window.EPS||null)};s.onerror=function(){ok(null)};document.head.appendChild(s)});return SV.charge}
+async function svObjet(E){var ls={};svCles().forEach(function(k){ls[k]=localStorage.getItem(k)});
+ return{format:'MesAppsEPS-sauvegarde-complete',v:1,date:new Date().toISOString(),portail:'',appli:location.pathname.replace(/\/+$/,'').split('/').pop()||'',eleves:await E.all(),meta:await E.meta(),stockage:ls}}
+function svEmpreinte(o){var t=JSON.stringify([o.eleves,o.stockage]),h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return t.length+':'+h}
+async function svEcrire(force){if(!(SV.dir&&SV.ok)||SV.cours)return false;var E=await svEPS();if(!E)return false;
+ SV.cours=true;try{var o=await svObjet(E);SV.nb=o.eleves.length;if(!o.eleves.length)return false;
+  var fp=svEmpreinte(o);if(!force&&fp===svLs('EPS_BK_FP'))return false;
+  var txt=JSON.stringify(o),jour=new Date().toISOString().slice(0,10),noms=['Mes_Apps_EPS_sauvegarde_auto.json','Mes_Apps_EPS_sauvegarde_'+jour+'.json'];
+  for(var i=0;i<noms.length;i++){var fh=await SV.dir.getFileHandle(noms[i],{create:true}),w=await fh.createWritable();await w.write(txt);await w.close()}
+  try{var v=[];for await(var en of SV.dir.entries())if(/^Mes_Apps_EPS_sauvegarde_\d{4}-\d\d-\d\d\.json$/.test(en[0]))v.push(en[0]);v.sort().slice(0,-7).forEach(function(n){SV.dir.removeEntry(n).catch(function(){})})}catch(e){}
+  svLs('EPS_DERNIERE_SAUVEGARDE',String(Date.now()));svLs('EPS_BK_FP',fp);SV.err='';return true}finally{SV.cours=false}}
+async function svTick(force){if(SV.dir&&SV.ok){try{await svEcrire(force)}catch(e){SV.ok=false;SV.err=(e&&e.message)||String(e)}}svRendre()}
+function svQuand(){var t=+svLs('EPS_DERNIERE_SAUVEGARDE')||0;if(!t)return null;var d=new Date(t),n=new Date(),p=function(x){return String(x).padStart(2,'0')},h=p(d.getHours())+':'+p(d.getMinutes());
+ if(d.toDateString()===n.toDateString())return{c:h,l:'à '+h};var hier=new Date(n);hier.setDate(n.getDate()-1);
+ if(d.toDateString()===hier.toDateString())return{c:'hier',l:'hier à '+h};return{c:p(d.getDate())+'/'+p(d.getMonth()+1),l:'le '+p(d.getDate())+'/'+p(d.getMonth()+1)+' à '+h}}
+function svRendre(){var b=SV.btn;if(!b)return;var q=svQuand(),petit=window.innerWidth<=520,txt,tit,ko=false;
+ if(!SV.dispo){txt=q?'💾 '+(petit?q.c:'Sauvegardé '+q.l):'💾 '+(petit?'—':'Pas encore sauvegardé');ko=!q;
+  tit='Sauvegarde automatique dans un dossier indisponible sur tablette ou téléphone. Dernière sauvegarde complète : '+(q?q.l:'aucune')+'. Ouvrez MesAppsEPS Prof pour sauvegarder.'}
+ else if(!SV.dir){txt=petit?'💾 Activer':'💾 Sauvegarde auto : activer';ko=true;tit='Choisir le dossier de sauvegarde de MesAppsEPS : les données y sont enregistrées automatiquement.'+(q?' Dernière sauvegarde complète : '+q.l+'.':'')}
+ else if(!SV.ok){txt=petit?'⏸ Reprendre':'⏸ Sauvegarde en pause : reprendre';ko=true;tit='Le navigateur demande de réautoriser le dossier « '+SV.dir.name+' ».'+(SV.err?' ('+SV.err+')':'')}
+ else{txt=q?'💾 '+(petit?q.c:'Sauvegardé '+q.l):'💾 '+(petit?'Auto':'Sauvegarde auto active');
+  tit='Sauvegarde automatique active dans le dossier « '+SV.dir.name+' » (Mes_Apps_EPS_sauvegarde_auto.json). '+(q?'Dernière sauvegarde '+q.l+'. ':'')+(SV.nb===0?'Aucun élève sur cet appareil : rien à sauvegarder pour l’instant. ':'')+'Cliquer pour sauvegarder maintenant.'}
+ /* appli des deux portails ouverte par un élève : pas de pastille tant qu'il n'y a rien à sauvegarder */
+ var cache=!SV.dir&&!q&&!SV.nb;
+ b.textContent=txt;b.title=tit;b.setAttribute('aria-label',tit);b.hidden=cache;b.classList.toggle('ko',ko)}
+async function svClic(){var b=SV.btn;
+ if(!SV.dispo){location.href=BASE;return}
+ try{if(!SV.dir){var d=await window.showDirectoryPicker({id:'mesappseps',mode:'readwrite'});SV.dir=d;SV.ok=true;try{await svCfg('readwrite',function(st){return st.put(d,'dossier')})}catch(e){}}
+  else if(!SV.ok){SV.ok=(await SV.dir.requestPermission({mode:'readwrite'}))==='granted'}
+  b.textContent='💾 …';await svTick(true);
+  if(SV.ok&&SV.nb===0){b.textContent='💾 Aucun élève à sauvegarder';setTimeout(svRendre,2500)}}
+ catch(e){if(!e||e.name!=='AbortError'){SV.err=(e&&e.message)||String(e)}svRendre()}}
+function svBrancher(btn){if(!btn)return;SV.btn=btn;btn.onclick=svClic;svRendre();if(SV.pret)return;SV.pret=true;
+ (async function(){var E=await svEPS();try{if(E)SV.nb=(await E.all()).length}catch(e){}
+  if(SV.dispo){try{var d=await svCfg('readonly',function(st){return st.get('dossier')});if(d){SV.dir=d;SV.ok=(await d.queryPermission({mode:'readwrite'}))==='granted'}}catch(e){}}
+  svTick(false)})();
+ setInterval(function(){svTick(false)},30000);
+ document.addEventListener('visibilitychange',function(){if(document.hidden)svTick(false);else svRendre()});
+ addEventListener('pagehide',function(){svTick(false)});addEventListener('storage',svRendre);addEventListener('resize',svRendre)}
+/* data-boutons="page" : pastille dans [data-eps-sauvegarde], sinon petite pastille en bas à gauche */
+function svPage(c){var cible=document.querySelector('[data-eps-sauvegarde]'),h=document.createElement('div');h.id='eps-sauvegarde';h.setAttribute('data-noprint','');
+ var r=h.attachShadow({mode:'open'});
+ r.innerHTML='<style>:host{all:initial;'+(cible?'display:inline-flex;':'position:fixed;left:10px;bottom:10px;z-index:2147482000;')+'font:600 13px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}@media print{:host{display:none}}[hidden]{display:none!important}'+
+  'button{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;min-height:32px;border-radius:999px;font:inherit;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums;'+
+  (cible?'border:1px solid color-mix(in srgb,currentColor 45%,transparent);background:color-mix(in srgb,currentColor 10%,transparent);color:inherit}':'border:1px solid '+c.bd+';background:'+c.bg+';color:'+c.txt+';box-shadow:0 2px 8px rgba(0,0,0,.35)}')+
+  'button.ko{border-color:#f59e0b;background:'+(cible?'rgba(245,158,11,.18)':'#5a3a08')+'}</style><button type="button" hidden></button>';
+ (cible||document.body).appendChild(h);svBrancher(r.querySelector('button'))}
+if(sc&&sc.dataset.ui==='non')return;
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
